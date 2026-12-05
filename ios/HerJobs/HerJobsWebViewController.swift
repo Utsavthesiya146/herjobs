@@ -21,7 +21,7 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
     private let brandInk = UIColor(red: 6 / 255, green: 20 / 255, blue: 33 / 255, alpha: 1.0)
     private let dividerColor = UIColor(red: 241 / 255, green: 228 / 255, blue: 235 / 255, alpha: 1.0)
 
-    private static let perfBoostScript = """
+    private static let perfBoostScript = #"""
         (function() {
             if (!document.getElementById('herjobs-perf-style')) {
                 var s = document.createElement('style');
@@ -40,9 +40,9 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
                 if (!imgs[i].hasAttribute('decoding')) imgs[i].setAttribute('decoding', 'async');
             }
         })();
-    """
+    """#
 
-    private static let footerCleanupScript = """
+    private static let footerCleanupScript = #"""
         (function() {
             var existing = document.getElementById('herjobs-app-footer-style');
             if (!existing) {
@@ -183,9 +183,9 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
                 support.parentElement.style.setProperty('display', 'none', 'important');
             }
         })();
-    """
+    """#
 
-    private static let categoriesEnhanceScript = """
+    private static let categoriesEnhanceScript = #"""
         (function() {
             if (location.pathname.toLowerCase().indexOf('/categories') !== 0) return;
 
@@ -639,7 +639,7 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
                 searchInput.addEventListener('input', applyFilters);
             }
         })();
-    """
+    """#
 
     private var webView: WKWebView!
     private let progressView = UIProgressView(progressViewStyle: .bar)
