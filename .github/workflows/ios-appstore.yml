@@ -1,6 +1,12 @@
 name: Build & Publish iOS App to App Store Connect
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'ios/**'
+      - '.github/workflows/ios-appstore.yml'
   workflow_dispatch:
     inputs:
       bundle_id:
@@ -72,8 +78,8 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
-          # Extract certificate serial & common name from imported .p12
-          openssl pkcs12 -in "$RUNNER_TEMP/dist.p12" -passin "pass:$P12_PASS" -nokeys -clcerts -out "$RUNNER_TEMP/dist_cert.pem"
+          # Extract certificate serial & common name from Keychain (native macOS security tool)
+          security find-certificate -a -p "$KEYCHAIN_PATH" > "$RUNNER_TEMP/dist_cert.pem"
           CERT_SERIAL=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -serial | cut -d= -f2)
           CERT_CN=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -subject -nameopt multiline | awk -F' = ' '/commonName/{print $2; exit}')
           echo "CERT_SERIAL=$CERT_SERIAL"
