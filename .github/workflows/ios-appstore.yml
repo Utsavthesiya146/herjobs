@@ -59,11 +59,31 @@ jobs:
           P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
           P12_PASS: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
           KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           API_KEY_CONTENT: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
         run: |
+          KEY_ID=$(printf '%s' "$KEY_ID" | tr -d '[:space:]')
+          ISSUER_ID=$(printf '%s' "$ISSUER_ID" | tr -d '[:space:]')
+          TEAM_ID=$(printf '%s' "$TEAM_ID" | tr -d '[:space:]')
+          echo "CLEAN_KEY_ID=$KEY_ID" >> "$GITHUB_ENV"
+          echo "CLEAN_ISSUER_ID=$ISSUER_ID" >> "$GITHUB_ENV"
+          echo "CLEAN_TEAM_ID=$TEAM_ID" >> "$GITHUB_ENV"
+
           mkdir -p "$HOME/.private_keys" "$HOME/private_keys" "$HOME/Library/MobileDevice/Provisioning Profiles"
-          printf '%s\n' "$API_KEY_CONTENT" > "$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
-          cp "$HOME/.private_keys/AuthKey_${KEY_ID}.p8" "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
+          python3 - <<'PY'
+          import os, re
+          raw = os.environ["API_KEY_CONTENT"].strip().replace("\\n", "\n")
+          body = re.sub(r"-----BEGIN PRIVATE KEY-----|-----END PRIVATE KEY-----|\s+", "", raw)
+          lines = [body[i:i+64] for i in range(0, len(body), 64)]
+          pem = "-----BEGIN PRIVATE KEY-----\n" + "\n".join(lines) + "\n-----END PRIVATE KEY-----\n"
+          key_id = os.environ["KEY_ID"].strip()
+          for folder in ("~/.private_keys", "~/private_keys"):
+              p = os.path.expanduser(f"{folder}/AuthKey_{key_id}.p8")
+              with open(p, "w") as f:
+                  f.write(pem)
+          print(f"Wrote AuthKey_{key_id}.p8 (body len={len(body)})")
+          PY
 
           python3 - <<'PY'
           import base64, os
@@ -222,7 +242,7 @@ jobs:
           export_opts = {
               "method": "app-store-connect",
               "signingStyle": "manual",
-              "teamID": os.environ["TEAM_ID"],
+              "teamID": team_id,
               "signingCertificate": os.environ["CERT_CN"],
               "provisioningProfiles": {bundle_id: prof_uuid},
               "uploadSymbols": True,
@@ -234,8 +254,6 @@ jobs:
 
       - name: Archive & Export Signed IPA for App Store
         if: steps.check_secrets.outputs.signed == 'true'
-        env:
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           xcodebuild clean archive \
             -project ios/HerJobs.xcodeproj \
@@ -243,7 +261,7 @@ jobs:
             -configuration Release \
             -destination 'generic/platform=iOS' \
             -archivePath build/HerJobs.xcarchive \
-            DEVELOPMENT_TEAM="$TEAM_ID" \
+            DEVELOPMENT_TEAM="$CLEAN_TEAM_ID" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
             CODE_SIGN_STYLE=Manual \
             CODE_SIGN_IDENTITY="$CERT_CN" \
@@ -256,17 +274,14 @@ jobs:
 
       - name: Upload IPA to App Store Connect (TestFlight / App Store)
         if: steps.check_secrets.outputs.signed == 'true'
-        env:
-          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
         run: |
           IPA_FILE=$(ls build/ipa/*.ipa | head -n 1)
           echo "Uploading $IPA_FILE to App Store Connect..."
           xcrun altool --upload-app \
             --type ios \
             -f "$IPA_FILE" \
-            --apiKey "$KEY_ID" \
-            --apiIssuer "$ISSUER_ID"
+            --apiKey "$CLEAN_KEY_ID" \
+            --apiIssuer "$CLEAN_ISSUER_ID"
 
       - name: Upload IPA / Archive Artifact
         uses: actions/upload-artifact@v4
