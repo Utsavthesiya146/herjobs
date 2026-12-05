@@ -4,7 +4,7 @@ on:
   workflow_dispatch:
     inputs:
       bundle_id:
-        description: 'iOS Bundle ID (leave default in.herjobs.app unless changed in Apple Developer)'
+        description: 'iOS Bundle ID registered in App Store Connect'
         required: false
         default: 'in.herjobs.app'
 
@@ -47,17 +47,19 @@ jobs:
             -archivePath build/HerJobs.xcarchive \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Import Distribution Certificate & API Key
+      - name: Import Distribution Certificate & Provisioning Profile
         if: steps.check_secrets.outputs.signed == 'true'
         env:
           P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
           P12_PASS: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
           KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
           API_KEY_CONTENT: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
-          mkdir -p "$HOME/.private_keys" "$HOME/private_keys"
-          printf '%s' "$API_KEY_CONTENT" > "$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
-          printf '%s' "$API_KEY_CONTENT" > "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
+          mkdir -p "$HOME/.private_keys" "$HOME/private_keys" "$HOME/Library/MobileDevice/Provisioning Profiles"
+          printf '%s\n' "$API_KEY_CONTENT" > "$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
+          cp "$HOME/.private_keys/AuthKey_${KEY_ID}.p8" "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
 
           echo -n "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
@@ -70,18 +72,147 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
-          /usr/libexec/PlistBuddy -c "Delete :teamID" ios/ExportOptions.plist 2>/dev/null || true
-          /usr/libexec/PlistBuddy -c "Add :teamID string ${{ secrets.APPLE_TEAM_ID }}" ios/ExportOptions.plist
+          # Extract certificate serial & common name from imported .p12
+          openssl pkcs12 -in "$RUNNER_TEMP/dist.p12" -passin "pass:$P12_PASS" -nokeys -clcerts -out "$RUNNER_TEMP/dist_cert.pem"
+          CERT_SERIAL=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -serial | cut -d= -f2)
+          CERT_CN=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -subject -nameopt multiline | awk -F' = ' '/commonName/{print $2; exit}')
+          echo "CERT_SERIAL=$CERT_SERIAL"
+          echo "CERT_CN=$CERT_CN"
+          echo "CERT_CN=$CERT_CN" >> "$GITHUB_ENV"
+
+          # Fetch or create IOS_APP_STORE provisioning profile via App Store Connect API
+          python3 - <<'PY'
+          import base64, json, os, subprocess, time, urllib.request, urllib.error, plistlib
+
+          key_id = os.environ["KEY_ID"]
+          issuer_id = os.environ["ISSUER_ID"]
+          bundle_id = os.environ["BUNDLE_ID"]
+          cert_serial = os.environ["CERT_SERIAL"].upper().lstrip("0")
+          p8_path = os.path.expanduser(f"~/.private_keys/AuthKey_{key_id}.p8")
+
+          def b64u(data: bytes) -> str:
+              return base64.urlsafe_b64encode(data).rstrip(b"=").decode("ascii")
+
+          now = int(time.time())
+          header = b64u(json.dumps({"alg": "ES256", "kid": key_id, "typ": "JWT"}).encode())
+          payload = b64u(json.dumps({"iss": issuer_id, "iat": now, "exp": now + 900, "aud": "appstoreconnect-v1"}).encode())
+          signing_input = f"{header}.{payload}".encode()
+          der_sig = subprocess.check_output(["openssl", "dgst", "-sha256", "-sign", p8_path], input=signing_input)
+
+          # Parse ASN.1 DER ECDSA signature into 64-byte raw (r || s)
+          assert der_sig[0] == 0x30
+          idx = 2 if der_sig[1] < 0x80 else 2 + (der_sig[1] & 0x7F)
+          assert der_sig[idx] == 0x02
+          r_len = der_sig[idx + 1]
+          r = der_sig[idx + 2 : idx + 2 + r_len]
+          idx = idx + 2 + r_len
+          assert der_sig[idx] == 0x02
+          s_len = der_sig[idx + 1]
+          s = der_sig[idx + 2 : idx + 2 + s_len]
+          raw_sig = r[-32:].rjust(32, b"\x00") + s[-32:].rjust(32, b"\x00")
+          token = f"{header}.{payload}.{b64u(raw_sig)}"
+
+          def api(method: str, path: str, body=None):
+              url = f"https://api.appstoreconnect.apple.com{path}"
+              data = json.dumps(body).encode() if body is not None else None
+              req = urllib.request.Request(url, data=data, method=method)
+              req.add_header("Authorization", f"Bearer {token}")
+              if data is not None:
+                  req.add_header("Content-Type", "application/json")
+              try:
+                  with urllib.request.urlopen(req) as resp:
+                      raw = resp.read()
+                      return json.loads(raw.decode()) if raw else {}
+              except urllib.error.HTTPError as e:
+                  raise RuntimeError(f"API {method} {path} failed {e.code}: {e.read().decode()}")
+
+          bundles = api("GET", f"/v1/bundleIds?filter[identifier]={bundle_id}").get("data", [])
+          exact = [b for b in bundles if b["attributes"]["identifier"] == bundle_id]
+          if not exact:
+              raise RuntimeError(f"Bundle ID '{bundle_id}' not found in Apple Developer Portal!")
+          bundle_res_id = exact[0]["id"]
+
+          certs = api("GET", "/v1/certificates?limit=200").get("data", [])
+          matched_cert = next((c for c in certs if c["attributes"]["serialNumber"].upper().lstrip("0") == cert_serial), None)
+          if not matched_cert:
+              raise RuntimeError(f"Certificate serial {cert_serial} not found in Apple Developer account!")
+          cert_res_id = matched_cert["id"]
+
+          # Look for existing active IOS_APP_STORE profile for this bundle + cert
+          profiles_resp = api("GET", f"/v1/bundleIds/{bundle_res_id}/profiles?limit=200")
+          chosen_profile = None
+          for p in profiles_resp.get("data", []):
+              attrs = p["attributes"]
+              if attrs.get("profileType") == "IOS_APP_STORE" and attrs.get("profileState") == "ACTIVE":
+                  p_certs = api("GET", f"/v1/profiles/{p['id']}/certificates").get("data", [])
+                  if any(c["id"] == cert_res_id for c in p_certs):
+                      chosen_profile = p
+                      break
+
+          if not chosen_profile:
+              prof_name = f"HerJobs_AppStore_{cert_serial[:8]}_{int(time.time())}"
+              created = api("POST", "/v1/profiles", {
+                  "data": {
+                      "type": "profiles",
+                      "attributes": {
+                          "name": prof_name,
+                          "profileType": "IOS_APP_STORE"
+                      },
+                      "relationships": {
+                          "bundleId": {"data": {"type": "bundleIds", "id": bundle_res_id}},
+                          "certificates": {"data": [{"type": "certificates", "id": cert_res_id}]}
+                      }
+                  }
+              })
+              chosen_profile = created["data"]
+
+          prof_bytes = base64.b64decode(chosen_profile["attributes"]["profileContent"])
+          # Extract embedded plist from CMS-signed .mobileprovision
+          start = prof_bytes.index(b"<?xml")
+          end = prof_bytes.index(b"</plist>") + len(b"</plist>")
+          plist_data = plistlib.loads(prof_bytes[start:end])
+          prof_uuid = plist_data["UUID"]
+          prof_name = plist_data["Name"]
+
+          out_path = os.path.expanduser(f"~/Library/MobileDevice/Provisioning Profiles/{prof_uuid}.mobileprovision")
+          with open(out_path, "wb") as f:
+              f.write(prof_bytes)
+
+          with open(os.environ["GITHUB_ENV"], "a") as env_f:
+              env_f.write(f"PROFILE_UUID={prof_uuid}\n")
+              env_f.write(f"PROFILE_NAME={prof_name}\n")
+          print(f"Installed provisioning profile: {prof_name} ({prof_uuid})")
+          PY
+
+          cat > ios/ExportOptions.plist <<EOF
+          <?xml version="1.0" encoding="UTF-8"?>
+          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+          <plist version="1.0">
+          <dict>
+            <key>method</key>
+            <string>app-store-connect</string>
+            <key>signingStyle</key>
+            <string>manual</string>
+            <key>teamID</key>
+            <string>${TEAM_ID}</string>
+            <key>signingCertificate</key>
+            <string>${CERT_CN}</string>
+            <key>provisioningProfiles</key>
+            <dict>
+              <key>${BUNDLE_ID}</key>
+              <string>${PROFILE_UUID}</string>
+            </dict>
+            <key>uploadSymbols</key>
+            <true/>
+          </dict>
+          </plist>
+          EOF
 
       - name: Archive & Export Signed IPA for App Store
         if: steps.check_secrets.outputs.signed == 'true'
         env:
           TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
-          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
         run: |
-          API_KEY_FILE="$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
-
           xcodebuild clean archive \
             -project ios/HerJobs.xcodeproj \
             -scheme HerJobs \
@@ -90,20 +221,14 @@ jobs:
             -archivePath build/HerJobs.xcarchive \
             DEVELOPMENT_TEAM="$TEAM_ID" \
             CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
-            CODE_SIGN_STYLE=Automatic \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$API_KEY_FILE" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
+            CODE_SIGN_STYLE=Manual \
+            CODE_SIGN_IDENTITY="$CERT_CN" \
+            PROVISIONING_PROFILE_SPECIFIER="$PROFILE_UUID"
 
           xcodebuild -exportArchive \
             -archivePath build/HerJobs.xcarchive \
             -exportOptionsPlist ios/ExportOptions.plist \
-            -exportPath build/ipa \
-            -allowProvisioningUpdates \
-            -authenticationKeyPath "$API_KEY_FILE" \
-            -authenticationKeyID "$KEY_ID" \
-            -authenticationKeyIssuerID "$ISSUER_ID"
+            -exportPath build/ipa
 
       - name: Upload IPA to App Store Connect (TestFlight / App Store)
         if: steps.check_secrets.outputs.signed == 'true'
@@ -131,4 +256,4 @@ jobs:
       - name: Cleanup Keychain & Temporary Keys
         if: always()
         run: |
-          rm -rf "$HOME/.private_keys" "$HOME/private_keys" "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/build.keychain-db"
+          rm -rf "$HOME/.private_keys" "$HOME/private_keys" "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/dist_cert.pem" "$RUNNER_TEMP/build.keychain-db"
