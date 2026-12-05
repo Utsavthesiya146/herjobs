@@ -53,21 +53,41 @@ jobs:
             -archivePath build/HerJobs.xcarchive \
             CODE_SIGNING_ALLOWED=NO
 
-      - name: Import Distribution Certificate & Provisioning Profile
+      - name: Import Distribution Certificate into Keychain
         if: steps.check_secrets.outputs.signed == 'true'
         env:
           P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
           P12_PASS: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
           KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
           API_KEY_CONTENT: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           mkdir -p "$HOME/.private_keys" "$HOME/private_keys" "$HOME/Library/MobileDevice/Provisioning Profiles"
           printf '%s\n' "$API_KEY_CONTENT" > "$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
           cp "$HOME/.private_keys/AuthKey_${KEY_ID}.p8" "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
 
-          echo -n "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          python3 - <<'PY'
+          import base64, os
+          raw = base64.b64decode("".join(os.environ["P12_BASE64"].split()))
+          with open(os.path.join(os.environ["RUNNER_TEMP"], "raw.p12"), "wb") as f:
+              f.write(raw)
+          PY
+
+          # Re-pack OpenSSL 3.x PBES2 .p12 into macOS Keychain-compatible legacy PKCS12 if needed
+          OPENSSL_BIN="openssl"
+          if [ -x "/opt/homebrew/opt/openssl@3/bin/openssl" ]; then
+            OPENSSL_BIN="/opt/homebrew/opt/openssl@3/bin/openssl"
+          elif [ -x "/usr/local/opt/openssl@3/bin/openssl" ]; then
+            OPENSSL_BIN="/usr/local/opt/openssl@3/bin/openssl"
+          fi
+
+          if "$OPENSSL_BIN" pkcs12 -in "$RUNNER_TEMP/raw.p12" -passin "pass:$P12_PASS" -nodes -out "$RUNNER_TEMP/bundle.pem" 2>/dev/null; then
+            "$OPENSSL_BIN" pkcs12 -export -legacy -in "$RUNNER_TEMP/bundle.pem" -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASS" 2>/dev/null \
+              || "$OPENSSL_BIN" pkcs12 -export -in "$RUNNER_TEMP/bundle.pem" -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASS"
+            rm -f "$RUNNER_TEMP/bundle.pem"
+          else
+            cp "$RUNNER_TEMP/raw.p12" "$RUNNER_TEMP/dist.p12"
+          fi
+
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
           KEYCHAIN_PASS="temp_ci_keychain_pass"
 
@@ -78,15 +98,20 @@ jobs:
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
 
-          # Extract certificate serial & common name from Keychain (native macOS security tool)
           security find-certificate -a -p "$KEYCHAIN_PATH" > "$RUNNER_TEMP/dist_cert.pem"
           CERT_SERIAL=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -serial | cut -d= -f2)
           CERT_CN=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -subject -nameopt multiline | awk -F' = ' '/commonName/{print $2; exit}')
-          echo "CERT_SERIAL=$CERT_SERIAL"
-          echo "CERT_CN=$CERT_CN"
+          echo "CERT_SERIAL=$CERT_SERIAL" >> "$GITHUB_ENV"
           echo "CERT_CN=$CERT_CN" >> "$GITHUB_ENV"
+          echo "Imported cert CN=$CERT_CN Serial=$CERT_SERIAL"
 
-          # Fetch or create IOS_APP_STORE provisioning profile via App Store Connect API
+      - name: Fetch or Create App Store Provisioning Profile
+        if: steps.check_secrets.outputs.signed == 'true'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+        run: |
           python3 - <<'PY'
           import base64, json, os, subprocess, time, urllib.request, urllib.error, plistlib
 
@@ -249,4 +274,4 @@ jobs:
       - name: Cleanup Keychain & Temporary Keys
         if: always()
         run: |
-          rm -rf "$HOME/.private_keys" "$HOME/private_keys" "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/dist_cert.pem" "$RUNNER_TEMP/build.keychain-db"
+          rm -rf "$HOME/.private_keys" "$HOME/private_keys" "$RUNNER_TEMP/raw.p12" "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/dist_cert.pem" "$RUNNER_TEMP/bundle.pem" "$RUNNER_TEMP/build.keychain-db"
