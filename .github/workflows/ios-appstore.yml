@@ -1,0 +1,134 @@
+name: Build & Publish iOS App to App Store Connect
+
+on:
+  workflow_dispatch:
+    inputs:
+      bundle_id:
+        description: 'iOS Bundle ID (leave default in.herjobs.app unless changed in Apple Developer)'
+        required: false
+        default: 'in.herjobs.app'
+
+jobs:
+  build-and-upload-ios:
+    runs-on: macos-15
+    env:
+      BUNDLE_ID: ${{ inputs.bundle_id || 'in.herjobs.app' }}
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode
+        run: sudo xcode-select -s /Applications/Xcode.app/Contents/Developer
+
+      - name: Check Signing Secrets
+        id: check_secrets
+        shell: bash
+        run: |
+          if [[ -n "${{ secrets.APPLE_TEAM_ID }}" && -n "${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}" && -n "${{ secrets.APPSTORE_API_KEY_ID }}" && -n "${{ secrets.APPSTORE_API_ISSUER_ID }}" && -n "${{ secrets.APPSTORE_API_PRIVATE_KEY }}" ]]; then
+            echo "signed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "signed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Set Bundle ID if Customized
+        if: env.BUNDLE_ID != 'in.herjobs.app'
+        run: |
+          sed -i '' "s/in\.herjobs\.app/${BUNDLE_ID}/g" ios/HerJobs.xcodeproj/project.pbxproj
+
+      - name: Build Unsigned Archive (Verification Mode - Secrets Not Set Yet)
+        if: steps.check_secrets.outputs.signed == 'false'
+        run: |
+          xcodebuild clean archive \
+            -project ios/HerJobs.xcodeproj \
+            -scheme HerJobs \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/HerJobs.xcarchive \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Import Distribution Certificate & API Key
+        if: steps.check_secrets.outputs.signed == 'true'
+        env:
+          P12_BASE64: ${{ secrets.APPLE_DISTRIBUTION_P12_BASE64 }}
+          P12_PASS: ${{ secrets.APPLE_DISTRIBUTION_P12_PASSWORD }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          API_KEY_CONTENT: ${{ secrets.APPSTORE_API_PRIVATE_KEY }}
+        run: |
+          mkdir -p "$HOME/.private_keys" "$HOME/private_keys"
+          printf '%s' "$API_KEY_CONTENT" > "$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
+          printf '%s' "$API_KEY_CONTENT" > "$HOME/private_keys/AuthKey_${KEY_ID}.p8"
+
+          echo -n "$P12_BASE64" | base64 --decode > "$RUNNER_TEMP/dist.p12"
+          KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
+          KEYCHAIN_PASS="temp_ci_keychain_pass"
+
+          security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
+          security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN_PATH" -P "$P12_PASS" -T /usr/bin/codesign
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
+          security list-keychains -d user -s "$KEYCHAIN_PATH"
+
+          /usr/libexec/PlistBuddy -c "Delete :teamID" ios/ExportOptions.plist 2>/dev/null || true
+          /usr/libexec/PlistBuddy -c "Add :teamID string ${{ secrets.APPLE_TEAM_ID }}" ios/ExportOptions.plist
+
+      - name: Archive & Export Signed IPA for App Store
+        if: steps.check_secrets.outputs.signed == 'true'
+        env:
+          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+        run: |
+          API_KEY_FILE="$HOME/.private_keys/AuthKey_${KEY_ID}.p8"
+
+          xcodebuild clean archive \
+            -project ios/HerJobs.xcodeproj \
+            -scheme HerJobs \
+            -configuration Release \
+            -destination 'generic/platform=iOS' \
+            -archivePath build/HerJobs.xcarchive \
+            DEVELOPMENT_TEAM="$TEAM_ID" \
+            CURRENT_PROJECT_VERSION="${{ github.run_number }}" \
+            CODE_SIGN_STYLE=Automatic \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$API_KEY_FILE" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+          xcodebuild -exportArchive \
+            -archivePath build/HerJobs.xcarchive \
+            -exportOptionsPlist ios/ExportOptions.plist \
+            -exportPath build/ipa \
+            -allowProvisioningUpdates \
+            -authenticationKeyPath "$API_KEY_FILE" \
+            -authenticationKeyID "$KEY_ID" \
+            -authenticationKeyIssuerID "$ISSUER_ID"
+
+      - name: Upload IPA to App Store Connect (TestFlight / App Store)
+        if: steps.check_secrets.outputs.signed == 'true'
+        env:
+          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
+          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
+        run: |
+          IPA_FILE=$(ls build/ipa/*.ipa | head -n 1)
+          echo "Uploading $IPA_FILE to App Store Connect..."
+          xcrun altool --upload-app \
+            --type ios \
+            -f "$IPA_FILE" \
+            --apiKey "$KEY_ID" \
+            --apiIssuer "$ISSUER_ID"
+
+      - name: Upload IPA / Archive Artifact
+        uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: HerJobs-iOS-Build
+          path: |
+            build/ipa/*.ipa
+            build/HerJobs.xcarchive
+
+      - name: Cleanup Keychain & Temporary Keys
+        if: always()
+        run: |
+          rm -rf "$HOME/.private_keys" "$HOME/private_keys" "$RUNNER_TEMP/dist.p12" "$RUNNER_TEMP/build.keychain-db"

@@ -1,0 +1,34 @@
+# Signing keys, certificates & credentials (NEVER commit to GitHub!)
+*.jks
+*.keystore
+keystore.properties
+KEYSTORE_CREDENTIALS.txt
+*.p8
+*.p12
+*.cer
+*.key
+*.csr
+*.certSigningRequest
+*.mobileprovision
+ios-signing/
+
+# Build outputs & caches
+release-outputs/
+android/.gradle/
+android/app/build/
+android/build/
+android/local.properties
+android/hs_err_pid*.log
+.gradle-cache/
+.tmp/
+.android-home/
+
+# OS & IDE files
+.DS_Store
+*.iml
+.idea/
+.vscode/
+xcuserdata/
+DerivedData/
+build/
+

@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="brand_primary">#ED2D7B</color>
+    <color name="brand_primary_dark">#C81E63</color>
+    <color name="brand_primary_light">#FFE8F2</color>
+    <color name="brand_ink">#061421</color>
+    <color name="brand_muted">#64748B</color>
+    <color name="brand_surface">#FFFFFF</color>
+    <color name="brand_dock_bg">#FFF9FC</color>
+    <color name="brand_divider">#F4D5E4</color>
+    <color name="brand_ripple">#1FED2D7B</color>
+    <color name="ic_launcher_background">#FFFFFF</color>
+</resources>

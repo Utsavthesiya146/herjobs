@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">HerJobs</string>
+    <string name="nav_home">Home</string>
+    <string name="nav_jobs">Jobs</string>
+    <string name="nav_categories">Categories</string>
+    <string name="nav_resume">Resume</string>
+    <string name="nav_account">Account</string>
+    <string name="offline_title">No Internet Connection</string>
+    <string name="offline_subtitle">Please check your Wi-Fi or mobile data connection and try again.</string>
+    <string name="server_error_title">Temporarily Refreshing</string>
+    <string name="server_error_subtitle">HerJobs is reconnecting to the server. Please tap Try Again in a moment.</string>
+    <string name="offline_retry">Try Again</string>
+    <string name="press_back_again">Press back again to exit</string>
+    <string name="downloading_file">Downloading %1$s</string>
+    <string name="download_failed">Unable to start download</string>
+    <string name="no_app_found">No app available to open this link</string>
+    <string name="share_job">Share</string>
+</resources>
