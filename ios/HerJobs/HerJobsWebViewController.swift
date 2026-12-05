@@ -673,7 +673,14 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
         }
 
         restorePersistedSessionIfNeeded { [weak self] in
-            self?.loadURL(Route.home)
+            if let overrideStr = UserDefaults.standard.string(forKey: "startUrl"),
+               let overrideURL = URL(string: overrideStr),
+               overrideURL.host?.contains("herjobs.in") == true {
+                self?.syncTabBar(with: overrideURL)
+                self?.loadURL(overrideURL)
+            } else {
+                self?.loadURL(Route.home)
+            }
         }
     }
 

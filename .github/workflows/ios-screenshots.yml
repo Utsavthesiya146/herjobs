@@ -1,0 +1,155 @@
+name: Generate Real iPhone & iPad App Store Screenshots
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/ios-screenshots.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  capture-screenshots:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26+
+        run: |
+          BEST_XCODE=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Selecting: $BEST_XCODE"
+          sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build HerJobs.app for iOS Simulator
+        run: |
+          xcodebuild clean build \
+            -project ios/HerJobs.xcodeproj \
+            -scheme HerJobs \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim \
+            CODE_SIGNING_ALLOWED=NO
+
+      - name: Capture Real iPhone (1206x2622) & iPad 13" (2064x2752) Screenshots
+        run: |
+          APP_PATH="build/sim/Build/Products/Release-iphonesimulator/HerJobs.app"
+          mkdir -p screenshots/iphone screenshots/ipad
+
+          python3 - <<'PY'
+          import json, os, subprocess, time
+
+          def run(cmd, check=True):
+              print("+", " ".join(cmd))
+              return subprocess.run(cmd, check=check, text=True, capture_output=True)
+
+          raw = run(["xcrun", "simctl", "list", "devices", "available", "-j"]).stdout
+          data = json.loads(raw)
+
+          # Collect latest iOS runtime devices
+          candidates = []
+          for runtime, devs in data.get("devices", {}).items():
+              if "iOS" not in runtime:
+                  continue
+              for d in devs:
+                  if d.get("isAvailable"):
+                      candidates.append((runtime, d["name"], d["udid"]))
+
+          print("Available iOS Simulators:")
+          for rt, name, udid in candidates:
+              print(f"  {rt} | {name} | {udid}")
+
+          def pick_device(prefixes):
+              # Prefer newest runtime (sort runtime string descending)
+              sorted_c = sorted(candidates, key=lambda x: x[0], reverse=True)
+              for pref in prefixes:
+                  for rt, name, udid in sorted_c:
+                      if pref.lower() in name.lower():
+                          return name, udid
+              return None, None
+
+          iphone_name, iphone_udid = pick_device(["iPhone 17 Pro", "iPhone 16 Pro", "iPhone 17", "iPhone 16"])
+          ipad_name, ipad_udid = pick_device(["iPad Pro 13-inch", "iPad Air 13-inch", "iPad Pro (12.9-inch)"])
+
+          if not iphone_udid or not ipad_udid:
+              raise RuntimeError(f"Could not find required simulators: iphone={iphone_name}, ipad={ipad_name}")
+
+          print(f"Selected iPhone: {iphone_name} ({iphone_udid})")
+          print(f"Selected iPad:   {ipad_name} ({ipad_udid})")
+
+          routes = [
+              ("01_home.png", None),
+              ("02_jobs.png", "https://herjobs.in/jobs"),
+              ("03_categories.png", "https://herjobs.in/categories"),
+              ("04_account.png", "https://herjobs.in/login"),
+          ]
+
+          app_path = "build/sim/Build/Products/Release-iphonesimulator/HerJobs.app"
+
+          def capture_for_device(udid, out_dir, target_w, target_h):
+              run(["xcrun", "simctl", "boot", udid], check=False)
+              run(["xcrun", "simctl", "bootstatus", udid, "-b"])
+              time.sleep(2)
+              run([
+                  "xcrun", "simctl", "status_bar", udid, "override",
+                  "--time", "9:41",
+                  "--dataNetwork", "wifi",
+                  "--wifiMode", "active",
+                  "--wifiBars", "3",
+                  "--cellularMode", "active",
+                  "--cellularBars", "4",
+                  "--batteryState", "charged",
+                  "--batteryLevel", "100"
+              ], check=False)
+              run(["xcrun", "simctl", "install", udid, app_path])
+
+              for fname, url in routes:
+                  run(["xcrun", "simctl", "terminate", udid, "in.herjobs.app"], check=False)
+                  time.sleep(1)
+                  cmd = ["xcrun", "simctl", "launch", udid, "in.herjobs.app"]
+                  if url:
+                      cmd += ["-startUrl", url]
+                  run(cmd)
+                  time.sleep(12)
+                  out_file = os.path.join(out_dir, fname)
+                  run(["xcrun", "simctl", "io", udid, "screenshot", out_file])
+
+                  # Verify exact dimensions (resample if Simulator model differed slightly)
+                  info = run(["sips", "-g", "pixelWidth", "-g", "pixelHeight", out_file]).stdout
+                  print(f"Captured {out_file}:\n{info}")
+                  w = int([l for l in info.splitlines() if "pixelWidth" in l][0].split(":")[-1].strip())
+                  h = int([l for l in info.splitlines() if "pixelHeight" in l][0].split(":")[-1].strip())
+                  if (w, h) != (target_w, target_h):
+                      print(f"Resizing {out_file} from {w}x{h} to {target_w}x{target_h}")
+                      run(["sips", "-z", str(target_h), str(target_w), out_file])
+
+              run(["xcrun", "simctl", "shutdown", udid], check=False)
+
+          capture_for_device(iphone_udid, "screenshots/iphone", 1206, 2622)
+          capture_for_device(ipad_udid, "screenshots/ipad", 2064, 2752)
+          PY
+
+          ls -lh screenshots/iphone screenshots/ipad
+
+      - name: Upload Screenshots Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: HerJobs-iOS-Screenshots
+          path: screenshots/
+
+      - name: Publish Temporary Screenshots Release for Direct Download
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          zip -r HerJobs-iOS-Screenshots.zip screenshots/
+          gh release delete screenshots-latest --yes 2>/dev/null || true
+          gh release create screenshots-latest HerJobs-iOS-Screenshots.zip \
+            --title "HerJobs iOS App Store Screenshots" \
+            --notes "Real iPhone (1206x2622) and iPad 13-inch (2064x2752) simulator screenshots." \
+            --prerelease

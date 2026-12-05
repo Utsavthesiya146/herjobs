@@ -16,6 +16,7 @@ on:
 
 jobs:
   build-and-upload-ios:
+    if: github.event_name == 'workflow_dispatch' || !contains(github.event.head_commit.message, '[skip-appstore]')
     runs-on: macos-15
     env:
       BUNDLE_ID: ${{ inputs.bundle_id || 'in.herjobs.app' }}
