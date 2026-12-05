@@ -181,32 +181,19 @@ jobs:
           with open(os.environ["GITHUB_ENV"], "a") as env_f:
               env_f.write(f"PROFILE_UUID={prof_uuid}\n")
               env_f.write(f"PROFILE_NAME={prof_name}\n")
+
+          export_opts = {
+              "method": "app-store-connect",
+              "signingStyle": "manual",
+              "teamID": os.environ["TEAM_ID"],
+              "signingCertificate": os.environ["CERT_CN"],
+              "provisioningProfiles": {bundle_id: prof_uuid},
+              "uploadSymbols": True,
+          }
+          with open("ios/ExportOptions.plist", "wb") as ep:
+              plistlib.dump(export_opts, ep)
           print(f"Installed provisioning profile: {prof_name} ({prof_uuid})")
           PY
-
-          cat > ios/ExportOptions.plist <<EOF
-          <?xml version="1.0" encoding="UTF-8"?>
-          <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-          <plist version="1.0">
-          <dict>
-            <key>method</key>
-            <string>app-store-connect</string>
-            <key>signingStyle</key>
-            <string>manual</string>
-            <key>teamID</key>
-            <string>${TEAM_ID}</string>
-            <key>signingCertificate</key>
-            <string>${CERT_CN}</string>
-            <key>provisioningProfiles</key>
-            <dict>
-              <key>${BUNDLE_ID}</key>
-              <string>${PROFILE_UUID}</string>
-            </dict>
-            <key>uploadSymbols</key>
-            <true/>
-          </dict>
-          </plist>
-          EOF
 
       - name: Archive & Export Signed IPA for App Store
         if: steps.check_secrets.outputs.signed == 'true'
