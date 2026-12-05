@@ -133,16 +133,13 @@ jobs:
 
       - name: Fetch or Create App Store Provisioning Profile
         if: steps.check_secrets.outputs.signed == 'true'
-        env:
-          KEY_ID: ${{ secrets.APPSTORE_API_KEY_ID }}
-          ISSUER_ID: ${{ secrets.APPSTORE_API_ISSUER_ID }}
-          TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
         run: |
           python3 - <<'PY'
           import base64, json, os, subprocess, time, urllib.request, urllib.error, plistlib
 
-          key_id = os.environ["KEY_ID"]
-          issuer_id = os.environ["ISSUER_ID"]
+          key_id = os.environ["CLEAN_KEY_ID"]
+          issuer_id = os.environ["CLEAN_ISSUER_ID"]
+          team_id = os.environ["CLEAN_TEAM_ID"]
           bundle_id = os.environ["BUNDLE_ID"]
           cert_serial = os.environ["CERT_SERIAL"].upper().lstrip("0")
           p8_path = os.path.expanduser(f"~/.private_keys/AuthKey_{key_id}.p8")
