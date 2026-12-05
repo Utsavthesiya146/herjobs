@@ -67,26 +67,31 @@ jobs:
 
           python3 - <<'PY'
           import base64, os
-          raw = base64.b64decode("".join(os.environ["P12_BASE64"].split()))
-          with open(os.path.join(os.environ["RUNNER_TEMP"], "raw.p12"), "wb") as f:
+          s = "".join(os.environ["P12_BASE64"].split())
+          raw = base64.b64decode(s)
+          out = os.path.join(os.environ["RUNNER_TEMP"], "raw.p12")
+          with open(out, "wb") as f:
               f.write(raw)
+          print(f"Decoded raw.p12: {len(raw)} bytes, header={raw[:4].hex()}")
           PY
 
-          # Re-pack OpenSSL 3.x PBES2 .p12 into macOS Keychain-compatible legacy PKCS12 if needed
-          OPENSSL_BIN="openssl"
-          if [ -x "/opt/homebrew/opt/openssl@3/bin/openssl" ]; then
-            OPENSSL_BIN="/opt/homebrew/opt/openssl@3/bin/openssl"
-          elif [ -x "/usr/local/opt/openssl@3/bin/openssl" ]; then
-            OPENSSL_BIN="/usr/local/opt/openssl@3/bin/openssl"
+          OPENSSL_BIN=""
+          for cand in "/opt/homebrew/opt/openssl@3/bin/openssl" "/usr/local/opt/openssl@3/bin/openssl" "$(command -v openssl)"; do
+            if [ -x "$cand" ] && "$cand" version | grep -q "OpenSSL 3"; then
+              OPENSSL_BIN="$cand"
+              break
+            fi
+          done
+          if [ -z "$OPENSSL_BIN" ]; then
+            brew install openssl@3
+            OPENSSL_BIN="$(brew --prefix openssl@3)/bin/openssl"
           fi
+          echo "Using OpenSSL: $("$OPENSSL_BIN" version)"
 
-          if "$OPENSSL_BIN" pkcs12 -in "$RUNNER_TEMP/raw.p12" -passin "pass:$P12_PASS" -nodes -out "$RUNNER_TEMP/bundle.pem" 2>/dev/null; then
-            "$OPENSSL_BIN" pkcs12 -export -legacy -in "$RUNNER_TEMP/bundle.pem" -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASS" 2>/dev/null \
-              || "$OPENSSL_BIN" pkcs12 -export -in "$RUNNER_TEMP/bundle.pem" -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASS"
-            rm -f "$RUNNER_TEMP/bundle.pem"
-          else
-            cp "$RUNNER_TEMP/raw.p12" "$RUNNER_TEMP/dist.p12"
-          fi
+          "$OPENSSL_BIN" pkcs12 -in "$RUNNER_TEMP/raw.p12" -passin "pass:$P12_PASS" -nodes -out "$RUNNER_TEMP/bundle.pem"
+          "$OPENSSL_BIN" pkcs12 -export -legacy -certpbe PBE-SHA1-3DES -keypbe PBE-SHA1-3DES -macalg sha1 \
+            -in "$RUNNER_TEMP/bundle.pem" -out "$RUNNER_TEMP/dist.p12" -passout "pass:$P12_PASS"
+          rm -f "$RUNNER_TEMP/bundle.pem"
 
           KEYCHAIN_PATH="$RUNNER_TEMP/build.keychain-db"
           KEYCHAIN_PASS="temp_ci_keychain_pass"
@@ -94,9 +99,10 @@ jobs:
           security create-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security set-keychain-settings -lut 21600 "$KEYCHAIN_PATH"
           security unlock-keychain -p "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
-          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN_PATH" -P "$P12_PASS" -T /usr/bin/codesign
+          security import "$RUNNER_TEMP/dist.p12" -k "$KEYCHAIN_PATH" -f pkcs12 -P "$P12_PASS" -T /usr/bin/codesign
           security set-key-partition-list -S apple-tool:,apple:,codesign: -s -k "$KEYCHAIN_PASS" "$KEYCHAIN_PATH"
           security list-keychains -d user -s "$KEYCHAIN_PATH"
+          security default-keychain -s "$KEYCHAIN_PATH"
 
           security find-certificate -a -p "$KEYCHAIN_PATH" > "$RUNNER_TEMP/dist_cert.pem"
           CERT_SERIAL=$(openssl x509 -in "$RUNNER_TEMP/dist_cert.pem" -noout -serial | cut -d= -f2)
