@@ -1,0 +1,54 @@
+name: Build iOS Simulator .app.zip for Appetize
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - '.github/workflows/ios-appetize.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-appetize-zip:
+    runs-on: macos-15
+
+    steps:
+      - name: Checkout Repository
+        uses: actions/checkout@v4
+
+      - name: Select Xcode 26+
+        run: |
+          BEST_XCODE=$(ls -d /Applications/Xcode_26*.app /Applications/Xcode*.app 2>/dev/null | sort -V | tail -n 1)
+          echo "Selecting: $BEST_XCODE"
+          sudo xcode-select -s "$BEST_XCODE/Contents/Developer"
+          xcodebuild -version
+
+      - name: Build Universal iOS Simulator HerJobs.app (arm64 + x86_64)
+        run: |
+          xcodebuild clean build \
+            -project ios/HerJobs.xcodeproj \
+            -scheme HerJobs \
+            -configuration Release \
+            -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' \
+            -derivedDataPath build/sim \
+            ONLY_ACTIVE_ARCH=NO \
+            ARCHS="arm64 x86_64" \
+            CODE_SIGNING_ALLOWED=NO
+
+          cd build/sim/Build/Products/Release-iphonesimulator
+          zip -r "${GITHUB_WORKSPACE}/HerJobs-Simulator.app.zip" HerJobs.app
+          ls -lh "${GITHUB_WORKSPACE}/HerJobs-Simulator.app.zip"
+
+      - name: Publish Appetize .app.zip Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete appetize-latest --yes 2>/dev/null || true
+          gh release create appetize-latest HerJobs-Simulator.app.zip \
+            --title "HerJobs iOS Simulator App for Appetize" \
+            --notes "Universal arm64 + x86_64 iOS Simulator .app.zip for Appetize.io" \
+            --prerelease
