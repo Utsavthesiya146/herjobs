@@ -37,6 +37,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>HerJobs needs camera access so you can capture photos for your profile or resume upload.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>HerJobs needs microphone access if you record a video while capturing media for your profile or resume upload.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
 	<string>HerJobs needs photo library access so you can upload your profile image or documents.</string>
 	<key>UIApplicationSceneManifest</key>

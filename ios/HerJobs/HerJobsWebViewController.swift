@@ -185,6 +185,31 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
         })();
     """#
 
+    private static let iosComplianceScript = #"""
+        (function() {
+            if (!document.getElementById('herjobs-ios-compliance-style')) {
+                var style = document.createElement('style');
+                style.id = 'herjobs-ios-compliance-style';
+                style.textContent = `
+                    a[href*="/pricing"],
+                    a[href*="/Pricing"],
+                    a[href*="/company/plan"],
+                    form[action*="/company/plan"] {
+                        display: none !important;
+                    }
+                `;
+                (document.head || document.documentElement).appendChild(style);
+            }
+            var links = document.querySelectorAll('a[href*="/pricing"], a[href*="/Pricing"], a[href*="/company/plan"]');
+            for (var i = 0; i < links.length; i++) {
+                var li = links[i].closest('li');
+                if (li && li.children.length <= 2) {
+                    li.style.setProperty('display', 'none', 'important');
+                }
+            }
+        })();
+    """#
+
     private static let categoriesEnhanceScript = #"""
         (function() {
             if (location.pathname.toLowerCase().indexOf('/categories') !== 0) return;
@@ -747,9 +772,15 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
             injectionTime: .atDocumentEnd,
             forMainFrameOnly: true
         )
+        let complianceScript = WKUserScript(
+            source: Self.iosComplianceScript,
+            injectionTime: .atDocumentEnd,
+            forMainFrameOnly: true
+        )
         userContentController.addUserScript(perfScript)
         userContentController.addUserScript(footerScript)
         userContentController.addUserScript(categoriesScript)
+        userContentController.addUserScript(complianceScript)
         config.userContentController = userContentController
 
         webView = WKWebView(frame: .zero, configuration: config)
@@ -1035,7 +1066,7 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
     func webView(_ webView: WKWebView, didFinish navigation: WKNavigation!) {
         refreshControl.endRefreshing()
         if let path = webView.url?.path.lowercased() {
-            if path.contains("logout") {
+            if path.contains("logout") || path.contains("delete_account") || path.contains("delete-account") {
                 UserDefaults.standard.removeObject(forKey: Route.savedSessionKey)
                 UserDefaults.standard.set(Route.userDashboard.absoluteString, forKey: Route.accountUrlKey)
             } else if path.hasPrefix("/company/") && !path.contains("login") && !path.contains("register") {
@@ -1111,6 +1142,14 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
         let host = url.host?.lowercased() ?? ""
 
         if (scheme == "https" || scheme == "http") && Route.internalHosts.contains(host) {
+            let path = url.path.lowercased()
+            if path == "/pricing" || path.hasPrefix("/pricing/") || path.hasPrefix("/company/plan") {
+                decisionHandler(.cancel)
+                if navigationAction.targetFrame?.isMainFrame == true {
+                    loadURL(Route.home)
+                }
+                return
+            }
             decisionHandler(.allow)
             return
         }
