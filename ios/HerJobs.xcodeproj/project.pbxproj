@@ -9,6 +9,10 @@
 /* Begin PBXBuildFile section */
 		A10000010000000000000001 /* HerJobsApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000010000000000000001 /* HerJobsApp.swift */; };
 		A10000020000000000000001 /* HerJobsWebViewController.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000020000000000000001 /* HerJobsWebViewController.swift */; };
+		A10000050000000000000001 /* HerJobsModels.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000080000000000000001 /* HerJobsModels.swift */; };
+		A10000060000000000000001 /* HerJobsService.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000090000000000000001 /* HerJobsService.swift */; };
+		A10000070000000000000001 /* HerJobsPortalSheet.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000100000000000000001 /* HerJobsPortalSheet.swift */; };
+		A10000080000000000000001 /* HerJobsNativeViews.swift in Sources */ = {isa = PBXBuildFile; fileRef = A20000110000000000000001 /* HerJobsNativeViews.swift */; };
 		A10000030000000000000001 /* Assets.xcassets in Resources */ = {isa = PBXBuildFile; fileRef = A20000030000000000000001 /* Assets.xcassets */; };
 		A10000040000000000000001 /* LaunchScreen.storyboard in Resources */ = {isa = PBXBuildFile; fileRef = A20000070000000000000001 /* LaunchScreen.storyboard */; };
 /* End PBXBuildFile section */
@@ -17,6 +21,10 @@
 		A20000000000000000000001 /* HerJobs.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = HerJobs.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		A20000010000000000000001 /* HerJobsApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsApp.swift; sourceTree = "<group>"; };
 		A20000020000000000000001 /* HerJobsWebViewController.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsWebViewController.swift; sourceTree = "<group>"; };
+		A20000080000000000000001 /* HerJobsModels.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsModels.swift; sourceTree = "<group>"; };
+		A20000090000000000000001 /* HerJobsService.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsService.swift; sourceTree = "<group>"; };
+		A20000100000000000000001 /* HerJobsPortalSheet.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsPortalSheet.swift; sourceTree = "<group>"; };
+		A20000110000000000000001 /* HerJobsNativeViews.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = HerJobsNativeViews.swift; sourceTree = "<group>"; };
 		A20000030000000000000001 /* Assets.xcassets */ = {isa = PBXFileReference; lastKnownFileType = folder.assetcatalog; path = Assets.xcassets; sourceTree = "<group>"; };
 		A20000040000000000000001 /* Base */ = {isa = PBXFileReference; lastKnownFileType = file.storyboard; name = Base; path = Base.lproj/LaunchScreen.storyboard; sourceTree = "<group>"; };
 		A20000050000000000000001 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -47,6 +55,10 @@
 			children = (
 				A20000010000000000000001 /* HerJobsApp.swift */,
 				A20000020000000000000001 /* HerJobsWebViewController.swift */,
+				A20000080000000000000001 /* HerJobsModels.swift */,
+				A20000090000000000000001 /* HerJobsService.swift */,
+				A20000100000000000000001 /* HerJobsPortalSheet.swift */,
+				A20000110000000000000001 /* HerJobsNativeViews.swift */,
 				A20000030000000000000001 /* Assets.xcassets */,
 				A20000070000000000000001 /* LaunchScreen.storyboard */,
 				A20000050000000000000001 /* Info.plist */,
@@ -135,6 +147,10 @@
 			files = (
 				A10000010000000000000001 /* HerJobsApp.swift in Sources */,
 				A10000020000000000000001 /* HerJobsWebViewController.swift in Sources */,
+				A10000050000000000000001 /* HerJobsModels.swift in Sources */,
+				A10000060000000000000001 /* HerJobsService.swift in Sources */,
+				A10000070000000000000001 /* HerJobsPortalSheet.swift in Sources */,
+				A10000080000000000000001 /* HerJobsNativeViews.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};

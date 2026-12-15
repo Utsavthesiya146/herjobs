@@ -680,6 +680,19 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
     private var isConnected = true
     private var splashDismissed = false
     private var hasMainFrameError = false
+    private let initialURL: URL?
+    private let isModalPortal: Bool
+
+    init(initialURL: URL? = nil, isModalPortal: Bool = false) {
+        self.initialURL = initialURL
+        self.isModalPortal = isModalPortal
+        super.init(nibName: nil, bundle: nil)
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) {
+        fatalError("init(coder:) has not been implemented")
+    }
 
     override func viewDidLoad() {
         super.viewDidLoad()
@@ -688,23 +701,34 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
         configureNetworkMonitor()
         configureWebView()
         configureProgressView()
-        configureTabBar()
+        if !isModalPortal {
+            configureTabBar()
+        } else {
+            tabBar.isHidden = true
+            splashDismissed = true
+            splashOverlay.isHidden = true
+        }
         configureOfflineOverlay()
         configureSplashOverlay()
         layoutViews()
 
-        DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
-            self?.dismissSplashOverlay()
+        if !isModalPortal {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.6) { [weak self] in
+                self?.dismissSplashOverlay()
+            }
         }
 
         restorePersistedSessionIfNeeded { [weak self] in
-            if let overrideStr = UserDefaults.standard.string(forKey: "startUrl"),
+            guard let self = self else { return }
+            if let initialURL = self.initialURL {
+                self.loadURL(initialURL)
+            } else if let overrideStr = UserDefaults.standard.string(forKey: "startUrl"),
                let overrideURL = URL(string: overrideStr),
                overrideURL.host?.contains("herjobs.in") == true {
-                self?.syncTabBar(with: overrideURL)
-                self?.loadURL(overrideURL)
+                self.syncTabBar(with: overrideURL)
+                self.loadURL(overrideURL)
             } else {
-                self?.loadURL(Route.home)
+                self.loadURL(Route.home)
             }
         }
     }
@@ -946,13 +970,19 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
     }
 
     private func layoutViews() {
-        [webView, progressView, tabBar, offlineOverlay, splashOverlay].forEach {
+        var subviews: [UIView] = [webView, progressView, offlineOverlay]
+        if !isModalPortal {
+            subviews.append(tabBar)
+            subviews.append(splashOverlay)
+        }
+        subviews.forEach {
             $0.translatesAutoresizingMaskIntoConstraints = false
             view.addSubview($0)
         }
 
         let safe = view.safeAreaLayoutGuide
-        NSLayoutConstraint.activate([
+        let contentBottom = isModalPortal ? view.bottomAnchor : tabBar.topAnchor
+        var constraints: [NSLayoutConstraint] = [
             progressView.topAnchor.constraint(equalTo: safe.topAnchor),
             progressView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             progressView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
@@ -961,22 +991,40 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
             webView.topAnchor.constraint(equalTo: safe.topAnchor),
             webView.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             webView.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            webView.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
-
-            tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            tabBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+            webView.bottomAnchor.constraint(equalTo: contentBottom),
 
             offlineOverlay.topAnchor.constraint(equalTo: safe.topAnchor),
             offlineOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
             offlineOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            offlineOverlay.bottomAnchor.constraint(equalTo: tabBar.topAnchor),
+            offlineOverlay.bottomAnchor.constraint(equalTo: contentBottom)
+        ]
 
-            splashOverlay.topAnchor.constraint(equalTo: view.topAnchor),
-            splashOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
-            splashOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
-            splashOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
-        ])
+        if !isModalPortal {
+            constraints.append(contentsOf: [
+                tabBar.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                tabBar.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                tabBar.bottomAnchor.constraint(equalTo: safe.bottomAnchor),
+
+                splashOverlay.topAnchor.constraint(equalTo: view.topAnchor),
+                splashOverlay.leadingAnchor.constraint(equalTo: view.leadingAnchor),
+                splashOverlay.trailingAnchor.constraint(equalTo: view.trailingAnchor),
+                splashOverlay.bottomAnchor.constraint(equalTo: view.bottomAnchor)
+            ])
+        }
+
+        NSLayoutConstraint.activate(constraints)
+    }
+
+    func navigateBack() {
+        if webView.canGoBack { webView.goBack() }
+    }
+
+    func navigateForward() {
+        if webView.canGoForward { webView.goForward() }
+    }
+
+    func reloadPage() {
+        handleRefresh()
     }
 
     private func loadURL(_ url: URL) {
