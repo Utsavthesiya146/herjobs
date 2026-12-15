@@ -30,7 +30,7 @@ struct HerJobsPortalSheet: View {
                         Button("Done") {
                             dismiss()
                         }
-                        .font(.body.weight(.semibold))
+                        .font(.system(size: 16, weight: .semibold))
                     }
                 }
         }
@@ -139,3 +139,4 @@ private struct PDFKitRepresentable: UIViewRepresentable {
         }
     }
 }
+

@@ -109,7 +109,7 @@ private struct DiscoverHomeView: View {
                         Button("See All") {
                             selectedTab = 1
                         }
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(HerTheme.pink)
                     }
                     .padding(.horizontal)
@@ -145,7 +145,7 @@ private struct DiscoverHomeView: View {
                         openPortal(PortalDestination(title: "Sign In", url: URL(string: "https://herjobs.in/login")!))
                     }) {
                         Label("Sign In", systemImage: "person.badge.key")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 15, weight: .semibold))
                     }
                 }
             }
@@ -180,7 +180,7 @@ private struct DiscoverHomeView: View {
             HStack(spacing: 10) {
                 Button(action: { selectedTab = 1 }) {
                     Label("Search Jobs", systemImage: "magnifyingglass")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(Color.white)
@@ -190,7 +190,7 @@ private struct DiscoverHomeView: View {
 
                 Button(action: { selectedTab = 3 }) {
                     Label("PDF Resume", systemImage: "doc.badge.plus")
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .padding(.horizontal, 14)
                         .padding(.vertical, 9)
                         .background(Color.white.opacity(0.2))
@@ -248,7 +248,7 @@ private struct DiscoverHomeView: View {
                 ForEach(filters, id: \.self) { chip in
                     Button(action: { quickFilter = chip }) {
                         Text(chip)
-                            .font(.subheadline.weight(.medium))
+                            .font(.system(size: 15, weight: .medium))
                             .padding(.horizontal, 14)
                             .padding(.vertical, 8)
                             .background(quickFilter == chip ? HerTheme.pink : Color(.secondarySystemGroupedBackground))
@@ -329,7 +329,7 @@ private struct QuickActionTile: View {
                     .clipShape(RoundedRectangle(cornerRadius: 10))
                 VStack(alignment: .leading, spacing: 2) {
                     Text(title)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(HerTheme.ink)
                     Text(subtitle)
                         .font(.caption2)
@@ -393,7 +393,7 @@ private struct JobsDirectoryView: View {
                                     isSearchingServer ? "Searching HerJobs..." : "Search All Live Jobs for \"\(searchText)\"",
                                     systemImage: "magnifyingglass.circle.fill"
                                 )
-                                .font(.subheadline.weight(.semibold))
+                                .font(.system(size: 15, weight: .semibold))
                             }
                             .disabled(isSearchingServer)
                             Spacer()
@@ -402,7 +402,7 @@ private struct JobsDirectoryView: View {
                                     liveSearchResults = nil
                                     searchText = ""
                                 }
-                                .font(.caption.weight(.semibold))
+                                .font(.system(size: 12, weight: .semibold))
                             }
                         }
                         .padding(.horizontal)
@@ -445,7 +445,7 @@ private struct JobsDirectoryView: View {
                                         .padding(.vertical, 8)
                                 } else {
                                     Text("Load More Opportunities")
-                                        .font(.subheadline.weight(.semibold))
+                                        .font(.system(size: 15, weight: .semibold))
                                         .padding(.horizontal, 20)
                                         .padding(.vertical, 10)
                                 }
@@ -540,7 +540,7 @@ private struct JobListingCardView: View {
                 Spacer()
                 if let stage = store.trackedStage(for: job) {
                     Text(stage.rawValue)
-                        .font(.caption2.weight(.bold))
+                        .font(.system(size: 11, weight: .bold))
                         .padding(.horizontal, 8)
                         .padding(.vertical, 4)
                         .background(HerTheme.pink.opacity(0.14))
@@ -720,7 +720,7 @@ private struct JobDetailView: View {
                 Spacer()
                 Label("\(job.vacancies) Opening(s)", systemImage: "person.3.fill")
             }
-            .font(.subheadline.weight(.medium))
+            .font(.system(size: 15, weight: .medium))
             .foregroundColor(HerTheme.ink)
         }
         .padding()
@@ -732,12 +732,12 @@ private struct JobDetailView: View {
         VStack(alignment: .leading, spacing: 10) {
             HStack {
                 Text("Application Status Tracker")
-                    .font(.subheadline.weight(.semibold))
+                    .font(.system(size: 15, weight: .semibold))
                     .foregroundColor(HerTheme.ink)
                 Spacer()
                 Button(action: { showReminderSheet = true }) {
                     Label("Interview Alert", systemImage: "bell.badge.fill")
-                        .font(.caption.weight(.semibold))
+                        .font(.system(size: 12, weight: .semibold))
                 }
                 .foregroundColor(HerTheme.pink)
             }
@@ -749,7 +749,7 @@ private struct JobDetailView: View {
                         store.upsertTrackedApplication(job: job, stage: stage)
                     }) {
                         Text(stage.rawValue)
-                            .font(.caption.weight(.semibold))
+                            .font(.system(size: 12, weight: .semibold))
                             .frame(maxWidth: .infinity)
                             .padding(.vertical, 8)
                             .background(active ? HerTheme.pink : Color(.tertiarySystemGroupedBackground))
@@ -772,7 +772,7 @@ private struct JobDetailView: View {
                         .font(.caption)
                         .foregroundColor(HerTheme.muted)
                     Text(pair.value)
-                        .font(.subheadline.weight(.semibold))
+                        .font(.system(size: 15, weight: .semibold))
                         .foregroundColor(HerTheme.ink)
                 }
                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -892,7 +892,7 @@ private struct CategoryCardView: View {
             }
 
             if !category.subcategories.isEmpty {
-                Text(category.subcategories.prefix(3).map(\.name).joined(separator: " • "))
+                Text(category.subcategories.prefix(3).map(\.name).joined(separator: " â€¢ "))
                     .font(.caption)
                     .foregroundColor(HerTheme.muted)
                     .lineLimit(1)
@@ -921,7 +921,7 @@ private struct CategoryJobsView: View {
                         HStack(spacing: 8) {
                             ForEach(category.subcategories) { sub in
                                 Text("\(sub.name) (\(sub.count))")
-                                    .font(.caption.weight(.medium))
+                                    .font(.system(size: 12, weight: .medium))
                                     .padding(.horizontal, 10)
                                     .padding(.vertical, 6)
                                     .background(HerTheme.softPink)
@@ -1034,14 +1034,14 @@ private struct CareerToolkitView: View {
                     VStack(alignment: .leading, spacing: 4) {
                         Text("On-Device PDF Resume Studio")
                             .font(.headline)
-                        Text("Completion: \(store.resumeDraft.completionScore)% • Ready to export PDF")
+                        Text("Completion: \(store.resumeDraft.completionScore)% â€¢ Ready to export PDF")
                             .font(.caption)
                             .foregroundColor(HerTheme.muted)
                     }
                     Spacer()
                     Button(action: exportPDF) {
                         Label("Preview PDF", systemImage: "doc.viewfinder.fill")
-                            .font(.subheadline.weight(.semibold))
+                            .font(.system(size: 15, weight: .semibold))
                     }
                     .buttonStyle(.borderedProminent)
                     .tint(HerTheme.pink)
@@ -1089,8 +1089,8 @@ private struct CareerToolkitView: View {
             Section(header: Text("Work Experience")) {
                 ForEach(store.resumeDraft.experiences) { exp in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(exp.role) — \(exp.company)")
-                            .font(.subheadline.weight(.semibold))
+                        Text("\(exp.role) â€” \(exp.company)")
+                            .font(.system(size: 15, weight: .semibold))
                         if !exp.duration.isEmpty {
                             Text(exp.duration)
                                 .font(.caption)
@@ -1112,8 +1112,8 @@ private struct CareerToolkitView: View {
             Section(header: Text("Education")) {
                 ForEach(store.resumeDraft.education) { edu in
                     VStack(alignment: .leading, spacing: 3) {
-                        Text("\(edu.degree) — \(edu.institution)")
-                            .font(.subheadline.weight(.semibold))
+                        Text("\(edu.degree) â€” \(edu.institution)")
+                            .font(.system(size: 15, weight: .semibold))
                         if !edu.year.isEmpty {
                             Text(edu.year)
                                 .font(.caption)
@@ -1140,7 +1140,7 @@ private struct CareerToolkitView: View {
                     HStack {
                         Spacer()
                         Label(showSavedToast ? "Draft Saved On Device" : "Save Resume Draft", systemImage: "checkmark.circle.fill")
-                            .fontWeight(.semibold)
+                            .font(.system(size: 15, weight: .semibold))
                         Spacer()
                     }
                 }
@@ -1200,7 +1200,7 @@ private struct CareerToolkitView: View {
                             }
                             Spacer()
                             Label(item.stage.rawValue, systemImage: item.stage.systemImage)
-                                .font(.caption.weight(.bold))
+                                .font(.system(size: 12, weight: .bold))
                                 .padding(.horizontal, 10)
                                 .padding(.vertical, 5)
                                 .background(HerTheme.softPink)
@@ -1423,3 +1423,4 @@ private struct AccountHubView: View {
         .navigationViewStyle(.stack)
     }
 }
+
