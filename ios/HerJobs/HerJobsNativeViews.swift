@@ -231,11 +231,11 @@ private struct DiscoverHomeView: View {
                 QuickActionTile(title: "Explore Sectors", subtitle: "\(store.categories.count) Categories", icon: "square.grid.2x2.fill") {
                     selectedTab = 2
                 }
-                QuickActionTile(title: "Candidate Sign Up", subtitle: "Create Account", icon: "person.badge.plus") {
+                QuickActionTile(title: "Candidate Sign Up", subtitle: "Create Free Account", icon: "person.badge.plus") {
                     openPortal(PortalDestination(title: "Create Account", url: URL(string: "https://herjobs.in/register")!))
                 }
-                QuickActionTile(title: "Employer Portal", subtitle: "Post Free Job", icon: "building.2.fill") {
-                    openPortal(PortalDestination(title: "Employer Sign In", url: URL(string: "https://herjobs.in/recruiter_login")!))
+                QuickActionTile(title: "Sign In", subtitle: "Job Seeker Account", icon: "person.badge.key.fill") {
+                    openPortal(PortalDestination(title: "Candidate Sign In", url: URL(string: "https://herjobs.in/login")!))
                 }
             }
             .padding(.horizontal)
@@ -1342,25 +1342,13 @@ private struct AccountHubView: View {
                     }) {
                         Label("My Dashboard & Applied Jobs", systemImage: "rectangle.grid.1x2.fill")
                     }
-
-                    Button(action: {
-                        openPortal(PortalDestination(title: "Employer Sign In", url: URL(string: "https://herjobs.in/recruiter_login")!))
-                    }) {
-                        Label("Employer / Recruiter Sign In", systemImage: "building.2.fill")
-                    }
                 }
 
                 Section(header: Text("Account Management")) {
                     Button(role: .destructive, action: {
                         openPortal(PortalDestination(title: "Delete Account", url: URL(string: "https://herjobs.in/user/profile/delete_account")!))
                     }) {
-                        Label("Delete Candidate Account", systemImage: "trash.fill")
-                    }
-
-                    Button(role: .destructive, action: {
-                        openPortal(PortalDestination(title: "Delete Company Account", url: URL(string: "https://herjobs.in/company/profile/delete_account")!))
-                    }) {
-                        Label("Delete Employer Account", systemImage: "trash")
+                        Label("Delete Account", systemImage: "trash.fill")
                     }
                 }
 

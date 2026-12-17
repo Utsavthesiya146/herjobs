@@ -193,18 +193,41 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
                 style.textContent = `
                     a[href*="/pricing"],
                     a[href*="/Pricing"],
-                    a[href*="/company/plan"],
-                    form[action*="/company/plan"] {
+                    a[href*="/company"],
+                    a[href*="/recruiter"],
+                    a[href*="/employer"],
+                    a[href*="/Employer"],
+                    a[href*="/payment"],
+                    a[href*="/checkout"],
+                    a[href*="/plan"],
+                    .post-job-btn,
+                    #recruiter_login,
+                    [data-bs-target="#recruiter_login"],
+                    form[action*="/company"],
+                    form[action*="register_employeer"],
+                    form[action*="razorpay"] {
                         display: none !important;
                     }
                 `;
                 (document.head || document.documentElement).appendChild(style);
             }
-            var links = document.querySelectorAll('a[href*="/pricing"], a[href*="/Pricing"], a[href*="/company/plan"]');
+            var blockedSelector = 'a[href*="/pricing"], a[href*="/Pricing"], a[href*="/company"], a[href*="/recruiter"], a[href*="/employer"], a[href*="/Employer"], a[href*="/payment"], a[href*="/checkout"], a[href*="/plan"]';
+            var links = document.querySelectorAll(blockedSelector);
             for (var i = 0; i < links.length; i++) {
                 var li = links[i].closest('li');
                 if (li && li.children.length <= 2) {
                     li.style.setProperty('display', 'none', 'important');
+                }
+            }
+            var allAnchors = document.querySelectorAll('header a, nav a, footer a, .main-menu a, .mobile-menu a');
+            for (var j = 0; j < allAnchors.length; j++) {
+                var txt = (allAnchors[j].textContent || '').trim().toLowerCase();
+                if (txt.indexOf('employeer') !== -1 || txt.indexOf('employer') !== -1 || txt.indexOf('recruiter') !== -1 || txt.indexOf('post free job') !== -1 || txt.indexOf('post a job') !== -1 || txt === 'pricing' || txt.indexOf('start hiring') !== -1) {
+                    allAnchors[j].style.setProperty('display', 'none', 'important');
+                    var parentLi = allAnchors[j].closest('li');
+                    if (parentLi && parentLi.children.length <= 2) {
+                        parentLi.style.setProperty('display', 'none', 'important');
+                    }
                 }
             }
         })();
@@ -1191,10 +1214,23 @@ final class HerJobsWebViewController: UIViewController, WKNavigationDelegate, WK
 
         if (scheme == "https" || scheme == "http") && Route.internalHosts.contains(host) {
             let path = url.path.lowercased()
-            if path == "/pricing" || path.hasPrefix("/pricing/") || path.hasPrefix("/company/plan") {
+            let blockedPrefixes = [
+                "/pricing",
+                "/company",
+                "/recruiter",
+                "/herjobs/recruiter",
+                "/employer",
+                "/register/employeer",
+                "/register/register_employeer",
+                "/otp/recruiter",
+                "/payment",
+                "/checkout",
+                "/razorpay"
+            ]
+            if blockedPrefixes.contains(where: { path == $0 || path.hasPrefix($0 + "/") || path.hasPrefix($0) }) {
                 decisionHandler(.cancel)
                 if navigationAction.targetFrame?.isMainFrame == true {
-                    loadURL(Route.home)
+                    loadURL(URL(string: "https://herjobs.in/login")!)
                 }
                 return
             }
